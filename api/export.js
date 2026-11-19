@@ -6,9 +6,9 @@ const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwOhb36HetbIyVegBr-u
 const EXPORT_KEY = process.env.EXPORT_KEY || 'tdl-xl-7f3a91c2e8b54d06a1c9';
 
 // 관리자 페이지 지점명 → 엑셀 지점명
-const EXCEL_NAME = { '명동시그니처데이뷰의원': '명동2호점', '세라미크글로벌의원 명동점': '세라미크 명동점' };
+const EXCEL_NAME = { '명동시그니처데이뷰의원': '명동2호점' };
 // 엑셀 ①② 시트의 지점 순서
-const ORDER = ['의정부점','강서발산점','마포홍대점','건대입구점','광주상무점','강남점','안양범계점','여의도점','영등포점','대전둔산점','명동점','분당점','인천구월점','전주점','부산서면점','명동2호점','수원점','세라미크 강남점','세라미크 신사점','세라미크 명동점'];
+const ORDER = ['의정부점','강서발산점','마포홍대점','건대입구점','광주상무점','강남점','안양범계점','여의도점','영등포점','대전둔산점','명동점','분당점','인천구월점','전주점','부산서면점','명동2호점','수원점','세라미크 강남점','세라미크 신사점','세라미크글로벌의원 명동점'];
 
 function between(src, startMarker, endMarker) {
   const a = src.indexOf(startMarker);
