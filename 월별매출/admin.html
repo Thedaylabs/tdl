@@ -2807,7 +2807,12 @@ function wasUnderContract(branch, ym) {
   if (!cfg || !cfg.contractEnd) return false;
   const endM = String(cfg.contractEnd).slice(0, 7);
   const startM = cfg.contractStart ? String(cfg.contractStart).slice(0, 7) : '';
-  return endM >= ym && (!startM || startM <= ym);
+  if (startM && startM > ym) return false;
+  if (endM > ym) return true;
+  if (endM < ym) return false;
+  // 종료월: 월말에 종료된 경우에만 그 달 전체가 계약기간(월 중간 종료는 일할 정산이라 자동 표시 안 함)
+  const [ey, em, ed] = String(cfg.contractEnd).slice(0, 10).split('-').map(Number);
+  return ed === new Date(ey, em, 0).getDate();
 }
 
 function renderInvoiceTab() {
@@ -3343,6 +3348,35 @@ function mgmtPaidTotal(mc) {
   return t;
 }
 
+// 해당 월에 계약 중이었는지 (시작월 이전 제외, 폐업 지점은 종료월까지만)
+function isContractActiveInMonth(branch, ym) {
+  const cfg = BRANCH_CONFIG[branch];
+  const startM = cfg && cfg.contractStart ? String(cfg.contractStart).slice(0, 7) : '';
+  const endM = cfg && cfg.contractEnd ? String(cfg.contractEnd).slice(0, 7) : '';
+  if (startM && ym < startM) return false;
+  if (isBranchClosed(branch)) return wasUnderContract(branch, ym);
+  return true;
+}
+
+// 경영팀 확인 탭용: 고정 수수료 지점 중 해당 월 매출자료가 없는 지점의 가상 행 (id = 지점_fixed_월)
+function getFixedFeeMgmtRows(monthFilter, branchFilter) {
+  const all = getData();
+  const now = new Date();
+  const nowYm = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  const months = monthFilter ? [monthFilter] : [...new Set(all.map(r => r.month).filter(Boolean))];
+  const out = [];
+  months.forEach(mo => {
+    if (mo > nowYm) return;
+    getInvoiceBranches().forEach(br => {
+      if (branchFilter && br !== branchFilter) return;
+      if (all.some(r => r.branch === br && r.month === mo)) return;
+      if (!isContractActiveInMonth(br, mo) || !isMgmtFeeFixed(br, mo)) return;
+      out.push({ id: br + '_fixed_' + mo, branch: br, month: mo, salesTotal: 0, salesDomestic: 0, salesOverseas: 0, special: {}, submittedAt: '', _fixedNoData: true });
+    });
+  });
+  return out;
+}
+
 function renderMgmtCheck() {
   const m   = document.getElementById('t6Month').value;
   const b   = document.getElementById('t6Branch').value;
@@ -3363,7 +3397,11 @@ function renderMgmtCheck() {
   // 동일 지점+월로 중복 제출된 경우 가장 최근 제출 건만 표시 (예: 명동시그니처데이뷰의원 중복)
   rows = dedupLatestByBranchMonth(rows).kept;
 
-  rows.sort((a,b)=>ALL_BRANCHES.indexOf(a.branch)-ALL_BRANCHES.indexOf(b.branch));
+  // 경영수수료가 매출과 무관한 고정 수수료 지점은, 매출자료를 아직 안 올렸어도 계약 중인 달이면 목록에 표시
+  rows = rows.concat(getFixedFeeMgmtRows(m, b));
+
+  const _ord = x => { const i = ALL_BRANCHES.indexOf(x.branch); return i < 0 ? 999 : i; };
+  rows.sort((a,b)=>_ord(a)-_ord(b));
 
   if (st === 'unpaid')   rows = rows.filter(r => !mgmtMap[r.id]?.paid);
   if (st === 'paid')     rows = rows.filter(r =>  mgmtMap[r.id]?.paid);
@@ -3418,9 +3456,9 @@ function renderMgmtCheck() {
     tr.innerHTML = `
       <td class="left">${mLabel}</td>
       <td class="left"><span class="brand-tag ${brand==='세라미크'?'brand-cera':'brand-dayb'}">${brand}</span></td>
-      <td class="left" style="font-weight:700;color:#059669;">${row.branch||'-'}</td>
+      <td class="left" style="font-weight:700;color:#059669;">${row.branch||'-'}${row._fixedNoData?' <span style="font-size:.66rem;color:#a78bfa;font-weight:500;white-space:nowrap;">(고정수수료·매출자료 미등록)</span>':''}</td>
       <td class="left" style="color:#374151;">${BRANCH_CEO[row.branch]||'-'}</td>
-      <td style="font-weight:600;text-align:right;">${numFmt(row.salesTotal)}</td>
+      <td style="font-weight:600;text-align:right;">${row._fixedNoData?'-':numFmt(row.salesTotal)}</td>
       <td style="font-weight:700;color:#7c3aed;text-align:right;">${numFmt(fees.mgmt)}</td>
       <td class="left" style="font-size:.72rem;color:#b45309;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:help;" title="${buildSpecialText(row)||''}">${buildSpecialText(row)||'-'}</td>
       <td>
