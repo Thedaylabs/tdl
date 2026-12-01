@@ -1854,12 +1854,25 @@ function toggleReportCheck(rowId, field, checked) {
   const row = all.find(r => r.id === rowId);
   if (!row) return;
   row[field] = checked;
+  // 1·2차 확인을 다시 체크/해제하면 "확인 후 수정됨" 표시는 해소(재확인)로 간주
+  if (field === 'check1' || field === 'check2') row.editedAfterCheck = 0;
   localStorage.setItem('sales_data', JSON.stringify(all));
+  if (field === 'check1' || field === 'check2') {
+    document.querySelectorAll('[data-edited-badge="' + rowId + '"]').forEach(el => el.remove());
+  }
   fetch('/api/sync', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'submit_sales', data: row })
   }).catch(() => {});
+}
+
+// 1·2차 확인 후 내용이 수정된 자료 표시 배지 (체크박스를 다시 체크/해제하면 사라짐)
+function editedAfterCheckBadge(row) {
+  if (!row || !row.id || !row.editedAfterCheck || !(row.check1 || row.check2)) return '';
+  const d = new Date(Number(row.editedAfterCheck));
+  const t = isNaN(d) ? '' : ` ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  return `<span data-edited-badge="${row.id}" title="1·2차 확인 이후 내용이 수정되었습니다. 다시 확인 후 체크를 해제했다가 재체크하면 표시가 사라집니다." style="display:inline-block;background:#fef3c7;color:#b45309;border:1px solid #f59e0b;border-radius:10px;padding:1px 7px;font-size:.7rem;font-weight:700;white-space:nowrap;">✏️ 확인 후 수정됨${t}</span>`;
 }
 
 function renderReports() {
@@ -1952,6 +1965,7 @@ function renderReports() {
         <div class="rc-check-group">
           <label><input type="checkbox" class="chk-verify" data-field="check1" ${row.check1?'checked':''}>1차</label>
           <label><input type="checkbox" class="chk-verify" data-field="check2" ${row.check2?'checked':''}>2차</label>
+          ${editedAfterCheckBadge(row)}
         </div>` : ''}
         <div style="display:flex;gap:0;align-items:center">
           <button class="btn-edit-card" data-rowid="${row.id}">수정</button>
@@ -2292,6 +2306,15 @@ async function saveEditModal() {
       month, manager, salesDomestic: domestic, salesOverseas: overseas, salesTotal: total,
       memo, special, feeExempt, fileIds: allFileIds, fileCount: allFileIds.length || editRow.fileCount
     });
+    // 카드가 그려진 뒤 체크박스를 눌렀을 수 있으므로 최신 확인 상태를 반영 (오래된 값으로 덮어쓰기 방지)
+    const latestRow = getData().find(r => r.id === editRow.id);
+    if (latestRow) ['check1', 'check2', 'invoiceSent', 'invoiceAdj', 'editedAfterCheck'].forEach(k => { updated[k] = latestRow[k]; });
+    // 1·2차 확인이 된 자료의 내용이 바뀌면 "확인 후 수정됨" 시각 기록
+    if (updated.check1 || updated.check2) {
+      const sig = r => JSON.stringify([r.month, r.manager || '', Number(r.salesDomestic) || 0, Number(r.salesOverseas) || 0,
+        r.memo || '', r.special || {}, r.feeExempt || [], (r.fileIds || []).map(f => f && (f.fileId || f.fileName || f.name)).sort()]);
+      if (sig(editRow) !== sig(updated)) updated.editedAfterCheck = Date.now();
+    }
 
     const resp = await fetch('/api/sync', {
       method: 'POST',
@@ -2897,6 +2920,7 @@ function renderInvoiceTab() {
         ${row && row.id ? `
         <label style="display:flex;align-items:center;justify-content:center;gap:3px;font-size:.72rem;cursor:pointer;white-space:nowrap;"><input type="checkbox" ${row.check1?'checked':''} onchange="toggleReportCheck('${row.id}','check1',this.checked)" style="width:15px;height:15px;flex-shrink:0;cursor:pointer;accent-color:#7c3aed;" title="1차 확인" />1차</label>
         <label style="display:flex;align-items:center;justify-content:center;gap:3px;font-size:.72rem;cursor:pointer;white-space:nowrap;margin-top:3px;"><input type="checkbox" ${row.check2?'checked':''} onchange="toggleReportCheck('${row.id}','check2',this.checked)" style="width:15px;height:15px;flex-shrink:0;cursor:pointer;accent-color:#7c3aed;" title="2차 확인" />2차</label>
+        <div style="margin-top:3px;">${editedAfterCheckBadge(row)}</div>
         ` : '-'}
       </td>` : ''}
     </tr>`;
