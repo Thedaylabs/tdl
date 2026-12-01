@@ -497,8 +497,10 @@ function doLogout() {
 function showAdminScreen() {
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('adminScreen').style.display = 'block';
+  // 전월 매출액 기준으로 수수료율을 정하므로, 로그인 시 기본 조회월은 "전월"
   const now = new Date();
-  const ym = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const ym = `${prev.getFullYear()}-${String(prev.getMonth()+1).padStart(2,'0')}`;
   fillBranchSelect('t1Branch'); fillBranchSelect('t2Branch');
   document.getElementById('t1Month').value = ym;
   document.getElementById('t2Month').value = ym;
