@@ -1246,7 +1246,7 @@ function showAdminScreen() {
   const now = new Date();
   const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const ym = `${prev.getFullYear()}-${String(prev.getMonth()+1).padStart(2,'0')}`;
-  document.getElementById('t1Month').value = ym;
+  document.getElementById('t1Month').value = '';
   document.getElementById('t2Month').value = ym;
   document.getElementById('t6Month').value = ym;
   document.getElementById('t7Month').value = ym;
