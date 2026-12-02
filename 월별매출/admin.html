@@ -1867,6 +1867,12 @@ function toggleReportCheck(rowId, field, checked) {
   }).catch(() => {});
 }
 
+// 본사 설정(지점 계약정보)에 등록된 계약 특약사항 텍스트 — 매출자료 카드의 지점명 hover/클릭용
+function contractTermsText(branch) {
+  const t = ((BRANCH_CONFIG[branch] || {}).specialTerms || '').trim();
+  return t || '등록된 특약사항 없음';
+}
+
 // 1·2차 확인 후 내용이 수정된 자료 표시 배지 (체크박스를 다시 체크/해제하면 사라짐)
 function editedAfterCheckBadge(row) {
   if (!row || !row.id || !row.editedAfterCheck || !(row.check1 || row.check2)) return '';
@@ -1934,7 +1940,8 @@ function renderReports() {
           <div class="rc-month">${mLabel}</div>
           <span class="brand-tag ${isCera(row.branch)?'brand-cera':'brand-dayb'}">${getBrand(row.branch)}</span>
         </div>
-        <div class="rc-branch ${isCera(row.branch)?'cera':''}">${displayBranchName(row.branch)||'-'}</div>
+        <div class="rc-branch ${isCera(row.branch)?'cera':''}" data-branch-terms style="cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;" title="${contractTermsText(row.branch).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}">${displayBranchName(row.branch)||'-'}</div>
+        <div class="rc-terms-pop" style="display:none;margin-top:6px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;font-size:.76rem;color:#b91c1c;white-space:pre-line;"></div>
         <div class="rc-manager">담당자 : ${row.manager||'-'}</div>
       </div>
       <div class="rc-body">
@@ -1975,6 +1982,11 @@ function renderReports() {
     list.appendChild(card);
 
     // 버튼 이벤트 (inline onclick 대신 — 따옴표 충돌 방지)
+    card.querySelector('[data-branch-terms]').addEventListener('click', () => {
+      const pop = card.querySelector('.rc-terms-pop');
+      if (pop.style.display === 'none') { pop.textContent = '📝 계약 특약사항\n' + contractTermsText(row.branch); pop.style.display = 'block'; }
+      else pop.style.display = 'none';
+    });
     card.querySelector('[data-rowid]').addEventListener('click', () => openEditModal(row));
     card.querySelector('[data-delid]').addEventListener('click', () => deleteReport(row.id));
     card.querySelectorAll('.chk-verify').forEach(cb => {
