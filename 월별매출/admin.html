@@ -3456,7 +3456,7 @@ function renderMgmtCheck() {
     return;
   }
 
-  let totalMgmtFee = 0, totalPaid = 0, totalInvoiced = 0;
+  let totalMgmtFee = 0, totalPaid = 0, totalInvoiced = 0, totalDiscount = 0;
 
   rows.forEach(row => {
     const id    = row.id || (row.branch + '_' + row.submittedAt);
@@ -3471,6 +3471,7 @@ function renderMgmtCheck() {
 
     totalMgmtFee += fees.mgmt;
     totalPaid    += mgmtPaidTotal(mc);
+    totalDiscount += Number(mc.discount) || 0;
     if (isInvoice) totalInvoiced += fees.mgmt;
 
     const tr = document.createElement('tr');
@@ -3516,6 +3517,13 @@ function renderMgmtCheck() {
           onchange="onMgmtChange('${id}','paidAmt',this)"
           style="width:92px;padding:3px 5px;border:1.5px solid #6ee7b7;border-radius:6px;font-size:.74rem;font-family:inherit;font-weight:600;text-align:right;" />` : ''}
         ${extraAmtRows}
+        ${(Number(mc.discount)||0) > 0 ? `
+        <div style="margin-top:4px;font-size:.68rem;color:#b45309;">협의 차감
+          <input type="text" value="${Number(mc.discount).toLocaleString('ko-KR')}"
+            oninput="this.value=this.value.replace(/[^0-9]/g,'');this.value=this.value?Number(this.value).toLocaleString('ko-KR'):'';"
+            onchange="onMgmtChange('${id}','discount',this)" title="대표 협의 등으로 청구액에서 깎아준 금액 (미수금에서 제외, 0 입력 시 해제)"
+            style="width:86px;padding:2px 4px;border:1.5px solid #fcd34d;border-radius:6px;font-size:.72rem;font-family:inherit;font-weight:600;text-align:right;background:#fffbeb;" /></div>`
+        : `<button type="button" onclick="addMgmtDiscount('${id}')" title="대표 협의 등으로 청구액에서 깎아준 금액을 기록 (미수금에서 제외)" style="margin-top:4px;font-size:.68rem;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:6px;padding:1px 6px;cursor:pointer;font-family:inherit;">+ 협의 차감</button>`}
       </td>
       <td>
         <input type="checkbox" ${isInvoice?'checked':''} onchange="onMgmtChange('${id}','invoice',this)" />
@@ -3533,7 +3541,7 @@ function renderMgmtCheck() {
     tbody.appendChild(tr);
   });
 
-  const totalUnpaid = Math.max(0, totalMgmtFee - totalPaid);
+  const totalUnpaid = Math.max(0, totalMgmtFee - totalPaid - totalDiscount);
   tfoot.innerHTML = `
     <tr style="background:#f0fdf9;font-weight:700;border-top:2px solid #a7f3d0;">
       <td class="left" colspan="5" style="padding:9px 8px;">합계</td>
@@ -3582,6 +3590,8 @@ function onMgmtChange(id, field, el) {
     if (el.checked && !d[id].invoiceDate) d[id].invoiceDate = today;
   } else if (field === 'paidAmt') {
     d[id].paidAmt = parseFloat((el.value||'').replace(/,/g,'')) || 0;
+  } else if (field === 'discount') {
+    d[id].discount = parseFloat((el.value||'').replace(/,/g,'')) || 0;
   } else {
     d[id][field] = el.value;
   }
@@ -3595,6 +3605,21 @@ function onMgmtChange(id, field, el) {
 // 전체현황 탭이 "전체현황+경영팀 확인" 모드로 열려 있으면 같이 갱신
 function refreshCombinedOverview() {
   if (document.getElementById('t1ViewMode') && document.getElementById('t1ViewMode').value === 'combined') renderOverview();
+}
+
+// 협의 차감: 대표 협의 등으로 청구액에서 깎아준 금액을 기록 (수취액과 별개, 미수금 계산에서 제외)
+function addMgmtDiscount(id) {
+  const v = prompt('협의로 차감한 금액(원)을 입력하세요.\n예) 43776000');
+  if (v === null) return;
+  const n = parseFloat(String(v).replace(/[^0-9.]/g, '')) || 0;
+  if (n <= 0) return;
+  const d = getMgmtData();
+  if (!d[id]) d[id] = {};
+  d[id].discount = n;
+  saveMgmtData(d);
+  serverPost({ action: 'update_mgmt', id, data: d[id] });
+  renderMgmtCheck();
+  refreshCombinedOverview();
 }
 
 // 분할입금: 추가/삭제/수정
