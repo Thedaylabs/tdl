@@ -299,10 +299,13 @@
     .mgmt-table tbody tr { border-bottom:1px solid #f0f2f5; transition:background .15s; }
     .mgmt-table tbody tr:hover { background:#f0fdf4; }
     .mgmt-table td { padding:5px 4px; font-size:.76rem; text-align:center; white-space:nowrap; vertical-align:top; line-height:28px; }
-    .mgmt-table td .ln { display:flex; align-items:center; justify-content:center; gap:4px; height:28px; line-height:normal; }
-    .mgmt-table td .ln + .ln { margin-top:3px; }
-    .mgmt-table td .ln input[type=date], .mgmt-table td .ln input[type=text] { height:26px; box-sizing:border-box; }
-    .mgmt-table td .ln button { height:24px; line-height:1; white-space:nowrap; }
+    .mgmt-table td .ln, .ov-combined td .ln { display:flex; align-items:center; justify-content:center; gap:4px; height:28px; line-height:normal; }
+    .mgmt-table td .ln + .ln, .ov-combined td .ln + .ln { margin-top:3px; }
+    .mgmt-table td .ln input[type=date], .mgmt-table td .ln input[type=text], .ov-combined td .ln input[type=date], .ov-combined td .ln input[type=text] { height:26px; box-sizing:border-box; }
+    .mgmt-table td .ln button, .ov-combined td .ln button { height:24px; line-height:1; white-space:nowrap; }
+    .ov-combined td { vertical-align:top; line-height:28px; }
+    .ov-combined td .ln input[type=text].note-input { width:100%; min-width:110px; padding:4px 6px; border:1.5px solid #e0e0e0; border-radius:6px; font-size:.74rem; font-family:inherit; background:#fafafa; }
+    .ov-combined td .ln input[type=checkbox] { width:15px; height:15px; cursor:pointer; accent-color:#059669; }
     .mgmt-table td.left { text-align:left; }
     .mgmt-table input[type=checkbox] { width:15px; height:15px; cursor:pointer; accent-color:#059669; }
     .mgmt-table input[type=date] { padding:2px 3px; border:1.5px solid #e0e0e0; border-radius:6px; font-size:.7rem; font-family:inherit; background:#fafafa; width:118px; }
@@ -1676,7 +1679,7 @@ function renderOverview() {
   const tbody = document.getElementById('overviewBody');
   const tfoot = document.getElementById('overviewFoot');
 
-  const mgmtHdrCells = combined ? `<th>입금확인</th><th>입금일</th><th>입금액</th><th>계산서발행</th><th>계산서일자</th>` : '';
+  const mgmtHdrCells = combined ? `<th>입금확인</th><th>입금일</th><th>입금액</th><th>협의차감</th><th>차감금액</th><th>계산서발행</th><th>계산서일자</th><th>비고</th>` : '';
   thead.innerHTML = `<tr>
     <th class="left">보고기간</th>
     <th class="left">브랜드</th>
@@ -1696,14 +1699,15 @@ function renderOverview() {
   </tr>`;
 
   tbody.innerHTML = '';
+  tbody.className = combined ? 'ov-combined' : '';
 
-  const colCount = 14 + (combined ? 5 : 0);
+  const colCount = 14 + (combined ? 8 : 0);
   if (rows.length===0) {
     tbody.innerHTML=`<tr class="empty-row"><td colspan="${colCount}">데이터가 없습니다.</td></tr>`;
     tfoot.innerHTML=''; return;
   }
 
-  let dDom=0,dOvs=0,dTot=0,dMgmt=0,dMkt=0,dFee=0,dFeeExempt=0,dFinal=0,dPaid=0;
+  let dDom=0,dOvs=0,dTot=0,dMgmt=0,dMkt=0,dFee=0,dFeeExempt=0,dFinal=0,dPaid=0,dDisc=0;
   rows.forEach(row=>{
     const f=calcFees(row);
     const brand=getBrand(row.branch);
@@ -1722,14 +1726,15 @@ function renderOverview() {
       const isPaid = !!mc.paid, isInvoice = !!mc.invoice;
       const extra = Array.isArray(mc.extra) ? mc.extra : [];
       dPaid += mgmtPaidTotal(mc);
+      dDisc += Number(mc.discount) || 0;
 
       const extraDateRows = extra.map((p,i) => `
-        <div style="display:flex;align-items:center;gap:3px;margin-top:3px;">
+        <div class="ln">
           <input type="date" value="${normDate(p.date)}" onchange="onMgmtExtraChange('${mid}',${i},'date',this)" />
-          <button type="button" title="분할입금 삭제" onclick="removeMgmtPayment('${mid}',${i})" style="border:none;background:none;color:#dc2626;cursor:pointer;font-size:.85rem;padding:0 2px;line-height:1;">✕</button>
+          <button type="button" title="분할입금 삭제" onclick="removeMgmtPayment('${mid}',${i})" style="border:none;background:none;color:#dc2626;cursor:pointer;font-size:.85rem;padding:0 2px;">✕</button>
         </div>`).join('');
       const extraAmtRows = extra.map((p,i) => `
-        <div style="margin-top:3px;">
+        <div class="ln">
           <input type="text" value="${Number(p.amt||0).toLocaleString('ko-KR')}"
             oninput="this.value=this.value.replace(/[^0-9]/g,'');this.value=this.value?Number(this.value).toLocaleString('ko-KR'):'';"
             onchange="onMgmtExtraChange('${mid}',${i},'amt',this)"
@@ -1737,18 +1742,20 @@ function renderOverview() {
         </div>`).join('');
 
       mgmtCells = `
-        <td style="text-align:center"><input type="checkbox" ${isPaid?'checked':''} onchange="onMgmtChange('${mid}','paid',this)" /></td>
+        <td><div class="ln"><input type="checkbox" ${isPaid?'checked':''} onchange="onMgmtChange('${mid}','paid',this)" />${isPaid?'<span class="mgmt-badge-paid">완료</span>':''}</div></td>
         <td>
-          <input type="date" value="${normDate(mc.paidDate)}" onchange="onMgmtChange('${mid}','paidDate',this)" ${!isPaid?'disabled':''} style="${!isPaid?'opacity:.4':''}"/>
+          <div class="ln"><input type="date" value="${normDate(mc.paidDate)}" onchange="onMgmtChange('${mid}','paidDate',this)" ${!isPaid?'disabled':''} style="${!isPaid?'opacity:.4':''}"/></div>
           ${extraDateRows}
-          ${isPaid?`<button type="button" onclick="addMgmtPayment('${mid}')" style="margin-top:4px;font-size:.7rem;color:#059669;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:2px 6px;cursor:pointer;font-family:inherit;">+ 분할입금</button>`:''}
+          ${isPaid?`<div class="ln"><button type="button" onclick="addMgmtPayment('${mid}')" style="font-size:.7rem;color:#059669;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:0 8px;cursor:pointer;font-family:inherit;">+ 분할입금</button></div>`:''}
         </td>
         <td>
-          ${isPaid ? `<input type="text" value="${Number(mc.paidAmt !== undefined ? mc.paidAmt : f.mgmt).toLocaleString('ko-KR')}" oninput="this.value=this.value.replace(/[^0-9]/g,'');this.value=this.value?Number(this.value).toLocaleString('ko-KR'):'';" onchange="onMgmtChange('${mid}','paidAmt',this)" style="width:92px;padding:3px 5px;border:1.5px solid #6ee7b7;border-radius:6px;font-size:.74rem;font-family:inherit;font-weight:600;text-align:right;" />` : ''}
+          ${isPaid ? `<div class="ln"><input type="text" value="${Number(mc.paidAmt !== undefined ? mc.paidAmt : f.mgmt).toLocaleString('ko-KR')}" oninput="this.value=this.value.replace(/[^0-9]/g,'');this.value=this.value?Number(this.value).toLocaleString('ko-KR'):'';" onchange="onMgmtChange('${mid}','paidAmt',this)" style="width:92px;padding:3px 5px;border:1.5px solid #6ee7b7;border-radius:6px;font-size:.74rem;font-family:inherit;font-weight:600;text-align:right;" /></div>` : ''}
           ${extraAmtRows}
         </td>
-        <td style="text-align:center"><input type="checkbox" ${isInvoice?'checked':''} onchange="onMgmtChange('${mid}','invoice',this)" /></td>
-        <td><input type="date" value="${normDate(mc.invoiceDate)}" onchange="onMgmtChange('${mid}','invoiceDate',this)" ${!isInvoice?'disabled':''} style="${!isInvoice?'opacity:.4':''}"/></td>`;
+        ${mgmtDiscCells(mid, mc)}
+        <td><div class="ln"><input type="checkbox" ${isInvoice?'checked':''} onchange="onMgmtChange('${mid}','invoice',this)" />${isInvoice?'<span class="mgmt-badge-inv">발행</span>':''}</div></td>
+        <td><div class="ln"><input type="date" value="${normDate(mc.invoiceDate)}" onchange="onMgmtChange('${mid}','invoiceDate',this)" ${!isInvoice?'disabled':''} style="${!isInvoice?'opacity:.4':''}"/></div></td>
+        <td><div class="ln"><input type="text" class="note-input" value="${(mc.note||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}" placeholder="비고" onchange="onMgmtChange('${mid}','note',this)" /></div></td>`;
     }
 
     const tr=document.createElement('tr');
@@ -1771,7 +1778,7 @@ function renderOverview() {
     tbody.appendChild(tr);
   });
 
-  const mgmtFootCells = combined ? `<td></td><td></td><td style="color:#059669">${numFmt(dPaid)}</td><td></td><td></td>` : '';
+  const mgmtFootCells = combined ? `<td></td><td></td><td style="color:#059669">${numFmt(dPaid)}</td><td></td><td style="color:#b45309">${numFmt(dDisc)}</td><td></td><td></td><td></td>` : '';
   tfoot.innerHTML=`<tr class="tfoot-row">
     <td class="left" colspan="4">합계 (${rows.length}건)</td>
     <td>${numFmt(dDom)}</td><td>${numFmt(dOvs)}</td><td>${numFmt(dTot)}</td>
@@ -2777,7 +2784,7 @@ function exportCSV(scope) {
   const combined = scope!=='all' && document.getElementById('t1ViewMode') && document.getElementById('t1ViewMode').value === 'combined';
   const mgmtMap = combined ? getMgmtData() : {};
   const hdr=['보고기간','브랜드','지점명','담당자','국내매출','해외매출','총매출','수수료 제외 매출','최종 매출','경영수수료','마케팅수수료','총수수료'];
-  if (combined) hdr.push('입금확인','입금일','입금액','계산서발행','계산서일자');
+  if (combined) hdr.push('입금확인','입금일','입금액','협의차감액','계산서발행','계산서일자','비고');
   hdr.push('적용요율(경영)','적용요율(마케팅)','특약사항','제출일시');
   const lines=[hdr.join(',')];
   rows.forEach(row=>{
@@ -2788,7 +2795,7 @@ function exportCSV(scope) {
     if (combined) {
       const mid = row.id || (row.branch + '_' + row.submittedAt);
       const mc = mgmtMap[mid] || {};
-      cols.push(mc.paid?'Y':'N', mc.paidDate||'', mc.paid?(mc.paidAmt!==undefined?mc.paidAmt:f.mgmt):0, mc.invoice?'Y':'N', mc.invoiceDate||'');
+      cols.push(mc.paid?'Y':'N', mc.paidDate||'', mc.paid?(mc.paidAmt!==undefined?mc.paidAmt:f.mgmt):0, Number(mc.discount)||0, mc.invoice?'Y':'N', mc.invoiceDate||'', '"'+String(mc.note||'').replace(/"/g,'""')+'"');
     }
     cols.push(f.mgmtRatePct.toFixed(2)+'%', f.mktRatePct.toFixed(2)+'%', '"'+buildSpecialText(row)+'"', formatDate(row.submittedAt));
     lines.push(cols.join(','));
@@ -3476,7 +3483,6 @@ function renderMgmtCheck() {
     const isInvoice = !!mc.invoice;
     const extra     = Array.isArray(mc.extra) ? mc.extra : [];
     const discAmt   = Number(mc.discount) || 0;
-    const isDisc    = discAmt > 0 || !!_mgmtDiscOpen[id];
 
     totalMgmtFee += fees.mgmt;
     totalPaid    += mgmtPaidTotal(mc);
@@ -3531,18 +3537,7 @@ function renderMgmtCheck() {
           style="width:92px;padding:3px 5px;border:1.5px solid #6ee7b7;border-radius:6px;font-size:.74rem;font-family:inherit;font-weight:600;text-align:right;" /></div>` : ''}
         ${extraAmtRows}
       </td>
-      <td>
-        <div class="ln">
-          <input type="checkbox" ${isDisc?'checked':''} onchange="onMgmtChange('${id}','discountOn',this)" title="대표 협의 등으로 청구액에서 깎아준 경우 체크 (미수금에서 제외)" />
-          ${isDisc?'<span class="mgmt-badge-disc">차감</span>':''}
-        </div>
-      </td>
-      <td>
-        ${isDisc ? `<div class="ln"><input type="text" id="disc_${id}" value="${discAmt ? discAmt.toLocaleString('ko-KR') : ''}" placeholder="차감금액"
-          oninput="this.value=this.value.replace(/[^0-9]/g,'');this.value=this.value?Number(this.value).toLocaleString('ko-KR'):'';"
-          onchange="onMgmtChange('${id}','discount',this)"
-          style="width:92px;padding:3px 5px;border:1.5px solid #fcd34d;border-radius:6px;font-size:.74rem;font-family:inherit;font-weight:600;text-align:right;background:#fffbeb;" /></div>` : ''}
-      </td>
+      ${mgmtDiscCells(id, mc)}
       <td>
         <div class="ln">
           <input type="checkbox" ${isInvoice?'checked':''} onchange="onMgmtChange('${id}','invoice',this)" />
@@ -3641,6 +3636,25 @@ function refreshCombinedOverview() {
 // 협의 차감: 대표 협의 등으로 청구액에서 깎아준 금액 (수취액과 별개, 미수금 계산에서 제외)
 // 체크만 하고 금액을 아직 안 넣은 상태(서버엔 0)를 화면에서 유지하기 위한 임시 표시
 var _mgmtDiscOpen = {};
+
+// 협의차감 체크박스 + 차감금액 칸 (경영팀 확인 탭과 전체현황의 경영팀 확인 모드에서 공통 사용)
+function mgmtDiscCells(id, mc) {
+  const discAmt = Number(mc.discount) || 0;
+  const isDisc  = discAmt > 0 || !!_mgmtDiscOpen[id];
+  return `
+      <td>
+        <div class="ln">
+          <input type="checkbox" ${isDisc?'checked':''} onchange="onMgmtChange('${id}','discountOn',this)" title="대표 협의 등으로 청구액에서 깎아준 경우 체크 (미수금에서 제외)" />
+          ${isDisc?'<span class="mgmt-badge-disc">차감</span>':''}
+        </div>
+      </td>
+      <td>
+        ${isDisc ? `<div class="ln"><input type="text" id="disc_${id}" value="${discAmt ? discAmt.toLocaleString('ko-KR') : ''}" placeholder="차감금액"
+          oninput="this.value=this.value.replace(/[^0-9]/g,'');this.value=this.value?Number(this.value).toLocaleString('ko-KR'):'';"
+          onchange="onMgmtChange('${id}','discount',this)"
+          style="width:92px;padding:3px 5px;border:1.5px solid #fcd34d;border-radius:6px;font-size:.74rem;font-family:inherit;font-weight:600;text-align:right;background:#fffbeb;" /></div>` : ''}
+      </td>`;
+}
 
 // 분할입금: 추가/삭제/수정
 function addMgmtPayment(id) {
