@@ -162,17 +162,18 @@ export default async function handler(req, res) {
       for (const ch of changes) {
         const row = byId.get(ch && ch.id);
         const tag = row ? (row.branch + ' ' + row.month) : String(ch && ch.id);
-        if (!row) { skipped++; out.push(['SKIPPED', tag, '알 수 없는 행']); continue; }
-        if (row.month < OLD_BEFORE && body.allowOld !== true) { skipped++; out.push(['SKIPPED', tag, '2026-06 이전 월은 수정 허용이 필요합니다']); continue; }
+        if (!row) { skipped++; out.push(['SKIPPED', tag, '알 수 없는 행', ch && ch.id]); continue; }
+        if (row.month < OLD_BEFORE && body.allowOld !== true) { skipped++; out.push(['SKIPPED', tag, '2026-06 이전 월은 수정 허용이 필요합니다', row.id]); continue; }
         const set = ch.set && typeof ch.set === 'object' ? ch.set : {};
         const base = ch.base && typeof ch.base === 'object' ? ch.base : {};
         const fields = Object.keys(set);
         const bad = fields.find(f => !FIELD_CHECK[f] || !FIELD_CHECK[f](set[f]));
-        if (!fields.length || bad) { skipped++; out.push(['SKIPPED', tag, bad ? ('허용되지 않는 값: ' + bad) : '변경 없음']); continue; }
+        if (!fields.length || bad) { skipped++; out.push(['SKIPPED', tag, bad ? ('허용되지 않는 값: ' + bad) : '변경 없음', row.id]); continue; }
 
         const cur = normalize(mgmt[row.id]);
-        const diff = fields.find(f => !(f in base) || String(cur[f]) !== String(base[f]));
-        if (diff) { conflict++; out.push(['CONFLICT', tag, diff + ' 가 그 사이 서버에서 바뀌었습니다 (서버 값: ' + cur[diff] + ')']); continue; }
+        const same = f => f in base && (f === 'note' ? clean(cur[f]) === clean(base[f]) : String(cur[f]) === String(base[f]));
+        const diff = fields.find(f => !same(f));
+        if (diff) { conflict++; out.push(['CONFLICT', tag, diff + ' 가 그 사이 서버에서 바뀌었습니다 (서버 값: ' + cur[diff] + ')', row.id]); continue; }
 
         const old = mgmt[row.id] || {};
         const rec = {
@@ -183,8 +184,8 @@ export default async function handler(req, res) {
         fields.forEach(f => { rec[f] = set[f]; });
         const r = await fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'update_mgmt', id: row.id, data: rec }) });
         const j = await r.json().catch(() => null);
-        if (j && j.result && j.result !== 'ok') { skipped++; out.push(['SKIPPED', tag, '서버 저장 실패: ' + (j.message || j.result)]); continue; }
-        applied++; out.push(['APPLIED', tag, fields.join(',')]);
+        if (j && j.result && j.result !== 'ok') { skipped++; out.push(['SKIPPED', tag, '서버 저장 실패: ' + (j.message || j.result), row.id]); continue; }
+        applied++; out.push(['APPLIED', tag, fields.join(','), row.id]);
       }
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       return res.status(200).send(['OK', 'applied=' + applied, 'conflict=' + conflict, 'skipped=' + skipped].concat(out.map(o => o.map(clean).join('\t'))).join('\n'));
