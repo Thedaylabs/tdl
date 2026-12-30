@@ -1558,6 +1558,11 @@ function calcFeesInv(row) {
     adjMgmt: am, adjMkt: ak, adjReason: (adj.reason || '').trim(), baseMgmt: f.mgmt, baseMkt: f.mkt
   });
 }
+// 매출자료를 등록하지 않아도 "고정 경영수수료"로 청구서를 낼 지점.
+// 이 지점들은 계약상 매출 기준 면제 조건(광주상무 3억 미만, 안양범계 1억 미만)이 있지만,
+// 매출자료가 없는 달(row._fixedNoData)은 면제 아님으로 보고 계약 고정액만 청구한다(마케팅은 매출 기반이라 0).
+// 해당 월 매출자료가 등록되면 그 매출 기준의 기존 계산식으로 돌아간다.
+function isFixedWhenNoData(branch) { return branch === '광주상무점' || branch === '안양범계점'; }
 function calcFees(row) {
   const tot = row.salesTotal || 0;
   const branch = row.branch || '';
@@ -1610,8 +1615,9 @@ function calcFees(row) {
   const rule = FEE_RULES[branch];
   if (!rule) return { mgmt:0, mkt:0, total:0, formula:'-', overridden:false,
     feeExemptTotal, finalSales, mgmtRatePct:0, mktRatePct:0 };
-  const mgmtAmt = rule.mgmt(finalSales, ym, dom, effSp);
-  const mktAmt  = rule.mkt(finalSales, ym, dom, effSp);
+  const noDataFixed = !!row._fixedNoData && isFixedWhenNoData(branch);
+  const mgmtAmt = noDataFixed ? rule.mgmt(1e12, ym, 1e12, 0) : rule.mgmt(finalSales, ym, dom, effSp);
+  const mktAmt  = noDataFixed ? 0 : rule.mkt(finalSales, ym, dom, effSp);
   return { mgmt:mgmtAmt, mkt:mktAmt, total:mgmtAmt+mktAmt, formula:rule.formula, overridden:false,
     feeExemptTotal, finalSales, mgmtRatePct:rate(mgmtAmt), mktRatePct:rate(mktAmt) };
 }
@@ -1642,6 +1648,7 @@ function dedupLatestByBranchMonth(rows) {
 // (RATE_HISTORY에 고정 요율 등록된 경우, 또는 FEE_RULES 공식이 매출 0일 때와 매우 클 때 항상 같은 값을 낼 경우)
 function isMgmtFeeFixed(branch, ym) {
   if (isBranchClosed(branch) && !wasUnderContract(branch, ym)) return false;
+  if (isFixedWhenNoData(branch)) return true;
   const schedule = getRateScheduleFor(branch, ym);
   if (schedule) return schedule.mgmtType === 'fixed';
   const rule = FEE_RULES[branch];
@@ -2916,7 +2923,7 @@ function renderInvoiceTab() {
       </tr>`;
       return;
     }
-    const effRow = row || { branch, month, salesTotal:0, salesDomestic:0, salesOverseas:0, special:{} };
+    const effRow = row || { branch, month, salesTotal:0, salesDomestic:0, salesOverseas:0, special:{}, _fixedNoData:true };
     const fees = calcFeesInv(effRow);
     const tot  = effRow.salesTotal || 0;
     totalSales += tot;
@@ -3169,7 +3176,7 @@ function buildInvoiceHTML(branch, month, isPreview, stampMgmt, stampMkt, mode) {
     const msg = `<div style="text-align:center;padding:60px;color:#e53e3e;font-size:1rem;">⚠️ ${branch} ${month} 매출 데이터가 없습니다.<br>먼저 매출 자료를 입력해주세요.</div>`;
     return isPreview ? msg : `<!DOCTYPE html><html><body>${msg}</body></html>`;
   }
-  const effRow = row || { branch, month, salesTotal:0, salesDomestic:0, salesOverseas:0, special:{} };
+  const effRow = row || { branch, month, salesTotal:0, salesDomestic:0, salesOverseas:0, special:{}, _fixedNoData:true };
 
   const fees = calcFeesInv(effRow);
   const tot  = effRow.salesTotal || 0;
